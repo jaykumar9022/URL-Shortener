@@ -25,8 +25,11 @@ def test_bad_input(client, body):
 
 def test_duplicate_alias(client):
     body = {"url": "https://example.com", "alias": "mine"}
-    assert client.post("/api/shorten", json=body).status_code == 201
-    assert client.post("/api/shorten", json=body).status_code == 409
+    first = client.post("/api/shorten", json=body)
+    second = client.post("/api/shorten", json=body)
+    assert first.status_code == 201 and first.json["code"] == "mine"
+    assert second.status_code == 201
+    assert second.json["code"].startswith("mine-")
 
 
 def test_unknown_code(client):
