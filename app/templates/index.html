@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URL Shortener</title>
+<style>
+h1{margin-top:3rem}
+h2{color:#161a3a;margin-top:0}
+#list .sub{color:#5a6085;margin:0}
+#list .card{box-shadow:none;border:2px solid #c3c9e8;padding:1rem;margin:.8rem 0 0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;padding:2rem 1.2rem;background:#2f3fd6;color:#161a3a;font-family:"Segoe UI",system-ui,sans-serif;line-height:1.5}
+.wrap{max-width:34rem;margin:auto}
+h1,.sub{color:#fff}
+.card h2,.card .sub{color:#161a3a;margin-top:0}
+h1{font-size:clamp(2.2rem,8vw,3.4rem);text-align:center;line-height:1.1}
+.sub{text-align:center;margin:.6rem 0 1.8rem}
+h2{font-size:1.2rem;margin:2rem 0 .8rem}
+.card{background:#fff;border-radius:20px;padding:1.6rem;box-shadow:10px 10px 0 #161a3a;margin-bottom:1.2rem}
+label{display:block;font-weight:700;margin-bottom:.3rem}
+input{width:100%;font:inherit;padding:.85rem 1rem;margin-bottom:1rem;border:2px solid #c3c9e8;border-radius:10px}
+button{font:inherit;font-weight:700;width:100%;padding:.85rem;border:2px solid #161a3a;border-radius:10px;background:#ffd84d;color:#161a3a;cursor:pointer}
+button:hover{background:#ffcb14}
+:focus-visible{outline:3px solid #ff8a3d;outline-offset:2px}
+.cut{position:relative;border-top:3px dashed #c3c9e8;margin:1.8rem 0 1.4rem}
+.cut::after{content:"✂";position:absolute;top:-.85em;left:1rem;padding:0 .4rem;background:#fff;font-size:1.3rem}
+a{color:#2f3fd6;font-weight:700;overflow-wrap:anywhere}
+#out{display:block;font-size:1.4rem;margin-bottom:1rem}
+#msg{font-weight:700;color:#b00020;margin-top:.8rem}
+#msg:empty{display:none}
+.long{color:#5a6085;font-size:.9rem;overflow-wrap:anywhere}
+.actions{display:flex;align-items:center;gap:.6rem;margin-top:.8rem}
+.actions span{margin-right:auto;font-weight:700}
+.actions button{width:auto;padding:.4rem 1rem}
+.help{padding-left:1.6rem}
+.help ol{padding-left:1.2rem}
+[hidden]{display:none}
+@media(min-width:1100px){.help{position:fixed;right:1.5rem;top:7rem;width:15rem}}
+.help{max-width:34rem;margin:0 auto 1.2rem}
+.actions span{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>URL Shortener</h1>
+  <p class="sub">Shorten your link, share it, and see how many people clicked.</p>
+  <div class="card">
+    <form id="form">
+      <label for="url">Long link</label>
+      <input id="url" type="url" required placeholder="https://example.com/very/long/link">
+      <label for="alias">Custom name (optional)</label>
+      <input id="alias" pattern="[A-Za-z0-9_\-]{3,32}" title="3-32 letters, numbers, - ya _" placeholder="name">
+      <button>Shorten link</button>
+      <p id="msg" role="alert"></p>
+    </form>
+    <div id="result" hidden>
+      <div class="cut"></div>
+      <a id="out" target="_blank" rel="noopener"></a>
+      <button id="copy" type="button">Copy link</button>
+    </div>
+  </div>
+    <div class="card">
+    <h2>My links</h2>
+    <div id="list"></div>
+  </div>
+</div>
+<aside class="card help">
+  <b>How to use?</b>
+  <ol>
+    <li>Paste your long link</li>
+    <li>Add a custom name (optional)</li>
+    <li>Click "Shorten link"</li>
+    <li>Copy and share it</li>
+  </ol>
+</aside>
+<script>
+const $ = id => document.getElementById(id);
+let links = [];
+try { links = JSON.parse(localStorage.getItem("links")) || []; } catch {}
+const saveLinks = () => { try { localStorage.setItem("links", JSON.stringify(links)); } catch {} };
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), {className: cls || "", textContent: text || ""});
+
+async function copyText(text, button) {
+  try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; }
+  catch { button.textContent = "Manually copy karo"; }
+}
+
+function render() {
+  if (!links.length) return $("list").replaceChildren(el("p", "sub", "No links yet."));
+  $("list").replaceChildren(...links.map(l => {
+    const item = el("div", "card"), actions = el("div", "actions");
+    const a = Object.assign(el("a", "", l.short), {href: l.short, target: "_blank", rel: "noopener"});
+    const clicks = el("span", "", "…");
+    const copy = el("button", "", "Copy");
+    copy.onclick = () => copyText(l.short, copy);
+    const remove = el("button", "", "Remove");
+    remove.onclick = async () => {
+      try {
+        const r = await fetch("/api/links/" + l.code,
+          {method: "DELETE", headers: {"X-Delete-Token": l.token || ""}});
+        if (!r.ok && r.status !== 404) throw new Error();
+        links = links.filter(x => x.code !== l.code);
+        saveLinks();
+        if ($("out").href === l.short) $("result").hidden = true;
+        render();
+      } catch { $("msg").textContent = "Delete nahi hua."; }
+    };
+        const hide = el("button", "", "Hide");
+    hide.onclick = () => {
+      if (!confirm("Link chalta rahega, par baad mein yahan se band nahi kar paoge. Hide karein?")) return;
+      links = links.filter(x => x.code !== l.code);
+      saveLinks();
+      render();
+    };
+    actions.append(clicks, copy, hide, remove);
+    item.append(a, el("div", "long", l.url), actions);
+    fetch("/api/stats/" + l.code).then(r => r.ok ? r.json() : null)
+      .then(d => clicks.textContent = d ? d.total_clicks + " clicks" : "—")
+      .catch(() => clicks.textContent = "—");
+    return item;
+  }));
+}
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  $("msg").textContent = "";
+  $("result").hidden = true;
+  const body = {url: $("url").value.trim()};
+  if ($("alias").value) body.alias = $("alias").value;
+  try {
+    const r = await fetch("/api/shorten", {method: "POST",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const d = await r.json();
+        if (!r.ok) {
+      $("msg").textContent = d.error;
+      if (d.suggestion) {
+        $("alias").value = d.suggestion;
+        $("msg").textContent += ` Try "${d.suggestion}" and click Shorten again.`;
+      }
+      return;
+    }
+    links = [{code: d.code, short: d.short_url, url: body.url, token: d.delete_token}, ...links].slice(0, 10);
+    saveLinks();
+    $("out").href = $("out").textContent = d.short_url;
+    $("copy").textContent = "Copy link";
+    $("result").hidden = false;
+    $("form").reset();
+    render();
+  } catch { $("msg").textContent = "Request fail hui. Server chal raha hai?"; }
+};
+
+$("copy").onclick = () => copyText($("out").href, $("copy"));
+window.addEventListener("focus", render);
+render();
+</script>
+</body>
+</html>
